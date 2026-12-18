@@ -1,0 +1,11 @@
+{
+  "name": "seating-arrangements-database-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --env-file=../../.env.test --test"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1"
+  }
+}
