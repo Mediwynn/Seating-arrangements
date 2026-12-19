@@ -1,6 +1,9 @@
 {
   "name": "seating-arrangements",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=24"
+  },
   "main": "expo-router/entry",
   "dependencies": {
     "@shopify/react-native-skia": "2.14.0",
