@@ -4,7 +4,7 @@
 
 **Current status:** Phase 2 database integrity and Phase 3 database security
 are implemented, tested, committed, and pushed. Phase 4 application
-integration is now in progress.
+integration is implemented, and Phase 5 layout management is now in progress.
 
 ---
 

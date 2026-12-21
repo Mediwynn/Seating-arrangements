@@ -204,3 +204,66 @@ test('Phase 3 RPCs enforce ownership and idempotent occupancy outcomes', async (
     await db.end();
   }
 });
+
+test('layout editor RPCs enforce ownership and draft-only changes', async () => {
+  const db = client();
+  await db.connect();
+  try {
+    await withTransaction(db, async () => {
+      const ownerAuthUserId = await createAuthUser(db, 'layout-editor-owner');
+      const otherAuthUserId = await createAuthUser(db, 'layout-editor-other');
+      await setAuthenticated(db, ownerAuthUserId);
+
+      const venue = await db.query(
+        `select * from public.create_venue($1, $2)`,
+        ['Layout Editor Venue', 'Created for the layout editor test'],
+      );
+      const layout = await db.query(
+        `select * from public.create_layout_version($1, $2)`,
+        [venue.rows[0].id, 'Draft layout'],
+      );
+      const element = await db.query(
+        `select * from public.create_layout_element($1, $2, $3, $4, $5, $6)`,
+        [layout.rows[0].id, 'section', 'individual', null, null, 'Main section'],
+      );
+      const seat = await db.query(
+        `select * from public.create_layout_seat($1, $2, $3)`,
+        [layout.rows[0].id, element.rows[0].id, 'A1'],
+      );
+
+      assert.equal(element.rows[0].tracking_mode, 'individual');
+      assert.equal(seat.rows[0].element_id, element.rows[0].id);
+
+      await db.query(
+        `select * from public.publish_layout_version($1)`,
+        [layout.rows[0].id],
+      );
+
+      await db.query('savepoint published_layout');
+      await assert.rejects(
+        db.query(
+          `select * from public.create_layout_element($1, $2)`,
+          [layout.rows[0].id, 'blocked'],
+        ),
+        (error) => error.code === '55000',
+      );
+      await db.query('rollback to savepoint published_layout');
+
+      await db.query('savepoint unauthorized_layout');
+      await db.query(
+        `select set_config('request.jwt.claim.sub', $1, true)`,
+        [otherAuthUserId],
+      );
+      await assert.rejects(
+        db.query(
+          `select * from public.create_layout_element($1, $2)`,
+          [layout.rows[0].id, 'blocked'],
+        ),
+        (error) => error.code === '42503',
+      );
+      await db.query('rollback to savepoint unauthorized_layout');
+    });
+  } finally {
+    await db.end();
+  }
+});

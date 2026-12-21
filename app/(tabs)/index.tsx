@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput } from 'react-native';
 
 import { Text, View } from '@/components/Themed';
@@ -125,10 +127,15 @@ export default function TabOneScreen() {
       {loading ? <Text style={styles.muted}>Loading venues…</Text> : null}
       {!loading && venues.length === 0 ? <Text style={styles.muted}>No venues yet. Create your first one above.</Text> : null}
       {venues.map((venue) => (
-        <View key={venue.id} style={styles.venueRow}>
+        <Pressable
+          key={venue.id}
+          onPress={() => router.push({ pathname: '/venues/[venueId]', params: { venueId: venue.id } } as unknown as Href)}
+          style={({ pressed }) => [styles.venueRow, pressed && styles.pressed]}
+        >
           <Text style={styles.venueName}>{venue.name}</Text>
           {venue.description ? <Text style={styles.muted}>{venue.description}</Text> : null}
-        </View>
+          <Text style={styles.openLink}>Open layout editor →</Text>
+        </Pressable>
       ))}
     </ScrollView>
   );
@@ -148,6 +155,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 20, fontWeight: '700', marginTop: 8 },
   venueRow: { borderBottomColor: '#e5e7eb', borderBottomWidth: 1, gap: 4, paddingBottom: 14, paddingTop: 4 },
   venueName: { fontSize: 17, fontWeight: '700' },
+  openLink: { color: '#2563eb', fontSize: 14, fontWeight: '600', marginTop: 4 },
   muted: { fontSize: 14, lineHeight: 20, opacity: 0.7 },
   error: { color: '#dc2626', lineHeight: 20 },
   pressed: { opacity: 0.8 },

@@ -129,13 +129,14 @@ The migrations `20261218140000_phase3_auth_rls_rpc.sql` through
 - Owner-scoped authenticated SELECT policies on all application tables.
 - No direct client INSERT, UPDATE, or DELETE privileges.
 - Auth-user bootstrap into `profiles` and `user_identities`.
-- Protected RPCs for venue creation, layout creation and publication, event
-  snapshot creation, seat occupancy, and numerical occupancy.
+- Protected RPCs for venue creation, layout creation and publication, draft
+  layout-element and seat creation, event snapshot creation, seat occupancy,
+  and numerical occupancy.
 - SECURITY DEFINER ownership, fixed search paths, explicit execute grants, and
   actor-ownership checks.
 - Stored operation outcomes for idempotent replay and version conflict results.
 
-The database test harness verifies this boundary with two users and 46 tests.
+The database test harness verifies this boundary with two users and 47 tests.
 
 ## Phase 4 application integration
 
@@ -143,3 +144,12 @@ The Expo app now uses `lib/supabase.ts` and `providers/SessionProvider.tsx` for
 session management. `app/sign-in.tsx` provides email sign-in and sign-up, while
 the protected Venues and Account tabs provide the first client workflow. Venue
 creation calls the `create_venue` RPC rather than writing directly to tables.
+
+## Phase 5 layout management
+
+The migration `20261218150000_phase5_layout_editor_rpc.sql` adds protected
+`create_layout_element` and `create_layout_seat` functions. Both require the
+authenticated user to own the layout, only allow changes to draft layouts, and
+preserve the existing hierarchy and tracking-mode constraints. The Expo app
+provides a venue layout screen for creating draft versions, adding root
+elements, and publishing a layout.

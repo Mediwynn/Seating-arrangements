@@ -299,6 +299,8 @@ test('Phase 3 RPCs are SECURITY DEFINER and have a narrow execute boundary', asy
       'create_venue',
       'create_layout_version',
       'publish_layout_version',
+      'create_layout_element',
+      'create_layout_seat',
       'create_event_from_layout',
       'apply_seat_state_operation',
       'apply_element_occupancy_operation',
