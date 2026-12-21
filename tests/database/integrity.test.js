@@ -1,50 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { client, cleanupOwner } from './helpers.js';
-
-async function createAuthUser(db, suffix) {
-  const id = crypto.randomUUID();
-  await db.query(
-    `insert into auth.users (
-       instance_id, id, aud, role, email, encrypted_password,
-       email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
-       created_at, updated_at
-     )
-     values (
-       '00000000-0000-0000-0000-000000000000',
-       $1, 'authenticated', 'authenticated', $2, '',
-       now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       '{}'::jsonb, now(), now()
-     )`,
-    [id, `phase2-${suffix}-${id}@example.test`],
-  );
-  return id;
-}
-
-async function createIdentityAndVenue(db, suffix) {
-  const authUserId = await createAuthUser(db, suffix);
-  const identityId = crypto.randomUUID();
-  await db.query(
-    `insert into public.user_identities (id, auth_user_id, pseudonym_key)
-     values ($1, $2, $3)`,
-    [identityId, authUserId, `phase2-${suffix}-${crypto.randomUUID()}`],
-  );
-  await db.query(
-    `insert into public.profiles (auth_user_id, display_name)
-     values ($1, $2)`,
-    [authUserId, `Test ${suffix}`],
-  );
-
-  const venue = await db.query(
-    `insert into public.venues (
-       owner_auth_user_id, owner_identity_id, name
-     )
-     values ($1, $2, $3)
-     returning id`,
-    [authUserId, identityId, `Venue ${suffix}`],
-  );
-  return { authUserId, identityId, venueId: venue.rows[0].id };
-}
+import {
+  client,
+  cleanupOwner,
+  createAuthUser,
+  createIdentityAndVenue,
+} from './helpers.js';
 
 async function createEventWithSnapshot(db, owner) {
   const layout = await db.query(
@@ -622,9 +583,10 @@ test('event closure serializes against concurrent occupancy updates', async () =
        values ($1, $2, 'occupied')`,
       [event.eventId, seat.rows[0].id],
     );
+    const rejectedOccupancy = assert.rejects(occupancyAttempt, /closed/);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await closer.query('commit');
-    await assert.rejects(occupancyAttempt, /closed/);
+    await rejectedOccupancy;
     await occupancy.query('rollback').catch(() => {});
   } finally {
     await closer.end();
@@ -1409,25 +1371,24 @@ test('capacity reduction and removal of occupied snapshot structures are rejecte
   }
 });
 
-test('authenticated role cannot directly read or modify application tables', async () => {
+test('authenticated users read only owned rows and cannot directly modify tables', async () => {
   const db = client();
   await db.connect();
   try {
     await db.query('begin');
-    const userA = await createAuthUser(db, 'security-a');
-    const userB = await createAuthUser(db, 'security-b');
+    const ownerA = await createIdentityAndVenue(db, 'security-a');
+    const ownerB = await createIdentityAndVenue(db, 'security-b');
     await db.query('set local role authenticated');
-    for (const authUserId of [userA, userB]) {
+    for (const owner of [ownerA, ownerB]) {
       await db.query(
         `select set_config('request.jwt.claim.sub', $1, true)`,
-        [authUserId],
+        [owner.authUserId],
       );
-      await db.query('savepoint read_attempt');
-      await assert.rejects(
-        db.query('select * from public.venues'),
-        /permission denied/,
+      const visible = await db.query(
+        `select id from public.venues order by id`,
       );
-      await db.query('rollback to savepoint read_attempt');
+      assert.deepEqual(visible.rows.map((row) => row.id), [owner.venueId]);
+
       await db.query('savepoint insert_attempt');
       await assert.rejects(
         db.query(
@@ -1438,6 +1399,32 @@ test('authenticated role cannot directly read or modify application tables', asy
         /permission denied/,
       );
       await db.query('rollback to savepoint insert_attempt');
+
+      await db.query('savepoint update_attempt');
+      await assert.rejects(
+        db.query(
+          `update public.venues set name = 'Blocked' where id = $1`,
+          [owner.venueId],
+        ),
+        /permission denied/,
+      );
+      await db.query('rollback to savepoint update_attempt');
+
+      await db.query('savepoint delete_attempt');
+      await assert.rejects(
+        db.query(
+          `delete from public.venues where id = $1`,
+          [owner.venueId],
+        ),
+        /permission denied/,
+      );
+      await db.query('rollback to savepoint delete_attempt');
+
+      const hidden = await db.query(
+        `select id from public.venues where id = $1`,
+        [owner === ownerA ? ownerB.venueId : ownerA.venueId],
+      );
+      assert.equal(hidden.rows.length, 0);
     }
     await db.query('rollback');
   } finally {

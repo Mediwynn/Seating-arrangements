@@ -46,6 +46,51 @@ export function client() {
   return new Client({ connectionString: assertLocalTestDatabaseUrl() });
 }
 
+export async function createAuthUser(db, suffix) {
+  const id = crypto.randomUUID();
+  await db.query(
+    `insert into auth.users (
+       instance_id, id, aud, role, email, encrypted_password,
+       email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+       created_at, updated_at
+     )
+     values (
+       '00000000-0000-0000-0000-000000000000',
+       $1, 'authenticated', 'authenticated', $2, '',
+       now(), '{"provider":"email","providers":["email"]}'::jsonb,
+       '{}'::jsonb, now(), now()
+     )`,
+    [id, `phase3-${suffix}-${id}@example.test`],
+  );
+  return id;
+}
+
+export async function createIdentityAndVenue(db, suffix) {
+  const authUserId = await createAuthUser(db, suffix);
+  const identity = await db.query(
+    `select id from public.user_identities where auth_user_id = $1`,
+    [authUserId],
+  );
+  if (identity.rows.length !== 1) {
+    throw new Error('Phase 3 Auth bootstrap did not create a user identity');
+  }
+  const identityId = identity.rows[0].id;
+  await db.query(
+    `update public.profiles set display_name = $2 where auth_user_id = $1`,
+    [authUserId, `Test ${suffix}`],
+  );
+
+  const venue = await db.query(
+    `insert into public.venues (
+       owner_auth_user_id, owner_identity_id, name
+     )
+     values ($1, $2, $3)
+     returning id`,
+    [authUserId, identityId, `Venue ${suffix}`],
+  );
+  return { authUserId, identityId, venueId: venue.rows[0].id };
+}
+
 export async function cleanupOwner(db, owner) {
   if (!owner) return;
 

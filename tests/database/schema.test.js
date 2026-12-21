@@ -78,7 +78,7 @@ test('processed_operations has the approved composite primary key', async () => 
   }
 });
 
-test('RLS is enabled and public/anon/authenticated have no table privileges', async () => {
+test('RLS is enabled and client table privileges match the Phase 3 read boundary', async () => {
   const db = client();
   await db.connect();
   try {
@@ -119,7 +119,7 @@ test('RLS is enabled and public/anon/authenticated have no table privileges', as
         [role],
       );
       assert.deepEqual(result.rows[0], {
-        select: false,
+        select: role === 'authenticated',
         insert: false,
         update: false,
         delete: false,
@@ -164,7 +164,7 @@ test('required foreign key and unique constraints exist', async () => {
   }
 });
 
-test('all 15 application tables revoke direct privileges and have RLS', async () => {
+test('all 15 application tables have RLS and block direct client writes', async () => {
   const db = client();
   await db.connect();
   try {
@@ -191,19 +191,21 @@ test('all 15 application tables revoke direct privileges and have RLS', async ()
             `select has_table_privilege($1, ('public.' || $2)::regclass, $3) as allowed`,
             [role, table, operation],
           );
-          assert.equal(privilege.rows[0].allowed, false,
-            `${role} unexpectedly has ${operation} on ${table}`);
+          const expected = role === 'authenticated' && operation === 'SELECT';
+          assert.equal(privilege.rows[0].allowed, expected,
+            `${role} has unexpected ${operation} access on ${table}`);
         }
       }
     }
 
     const policies = await db.query(`
-      select count(*)::integer as count
+      select count(distinct tablename)::integer as count
       from pg_policies
       where schemaname = 'public'
-    `);
-    assert.equal(policies.rows[0].count, 0,
-      'Phase 2 must not create permissive application RLS policies');
+        and tablename = any($1::text[])
+    `, [tables]);
+    assert.equal(policies.rows[0].count, tables.length,
+      'each application table must have an explicit Phase 3 RLS policy');
   } finally {
     await db.end();
   }
@@ -236,7 +238,7 @@ test('hardening migration exposes no matching local-to-local drift', async () =>
   }
 });
 
-test('PUBLIC and client roles have no table or trigger-function privileges', async () => {
+test('PUBLIC and client roles have only authenticated SELECT table privileges', async () => {
   const db = client();
   await db.connect();
   try {
@@ -257,7 +259,7 @@ test('PUBLIC and client roles have no table or trigger-function privileges', asy
           [role, table],
         );
         assert.deepEqual(result.rows[0], {
-          select: false,
+          select: role === 'authenticated',
           insert: false,
           update: false,
           delete: false,
@@ -284,6 +286,67 @@ test('PUBLIC and client roles have no table or trigger-function privileges', asy
           `${role} unexpectedly can execute ${functionName}`);
       }
     }
+  } finally {
+    await db.end();
+  }
+});
+
+test('Phase 3 RPCs are SECURITY DEFINER and have a narrow execute boundary', async () => {
+  const db = client();
+  await db.connect();
+  try {
+    const functions = [
+      'create_venue',
+      'create_layout_version',
+      'publish_layout_version',
+      'create_event_from_layout',
+      'apply_seat_state_operation',
+      'apply_element_occupancy_operation',
+    ];
+    const result = await db.query(`
+      select p.proname,
+             pg_get_function_identity_arguments(p.oid) as arguments,
+             p.prosecdef,
+             r.rolname as owner,
+             has_function_privilege('public', p.oid, 'EXECUTE') as public_execute,
+             has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
+             has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_execute,
+             has_function_privilege('service_role', p.oid, 'EXECUTE') as service_execute
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      join pg_roles r on r.oid = p.proowner
+      where n.nspname = 'public'
+        and p.proname = any($1::text[])
+    `, [functions]);
+
+    assert.equal(result.rows.length, functions.length);
+    for (const name of functions) {
+      const row = result.rows.find((candidate) => candidate.proname === name);
+      assert.ok(row, `missing Phase 3 function ${name}`);
+      assert.equal(row.prosecdef, true, `${name} must be SECURITY DEFINER`);
+      assert.equal(row.owner, 'postgres', `${name} must be owned by postgres`);
+      assert.equal(row.public_execute, false, `${name} must not be executable by PUBLIC`);
+      assert.equal(row.anon_execute, false, `${name} must not be executable by anon`);
+      assert.equal(row.authenticated_execute, true, `${name} must be executable by authenticated`);
+      assert.equal(row.service_execute, false, `${name} must not be executable by service_role`);
+    }
+
+    const bootstrap = await db.query(`
+      select p.prosecdef,
+             r.rolname as owner,
+             has_function_privilege('public', p.oid, 'EXECUTE') as public_execute,
+             has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_execute
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      join pg_roles r on r.oid = p.proowner
+      where n.nspname = 'public'
+        and p.proname = 'phase3_auth_user_bootstrap'
+    `);
+    assert.equal(bootstrap.rows.length, 1);
+    assert.equal(bootstrap.rows[0].prosecdef, true);
+    assert.equal(bootstrap.rows[0].owner, 'postgres');
+    assert.equal(bootstrap.rows[0].public_execute, false);
+    assert.equal(bootstrap.rows[0].authenticated_execute, false);
   } finally {
     await db.end();
   }
