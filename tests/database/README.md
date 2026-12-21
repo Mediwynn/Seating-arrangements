@@ -1,7 +1,7 @@
 # Database test harness
 
-This is an isolated Node.js test package for Phase 2 database catalog and
-integrity tests. It uses PostgreSQL directly and never uses an application
+This is an isolated Node.js test package for Phase 2 database integrity and
+Phase 3 security tests. It uses PostgreSQL directly and never uses an application
 `EXPO_PUBLIC_` variable or a service-role key.
 
 From the repository root, copy `.env.test.example` to `.env.test`, fill in

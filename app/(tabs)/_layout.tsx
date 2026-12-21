@@ -1,13 +1,29 @@
 import { SymbolView } from 'expo-symbols';
-import { Link, Tabs } from 'expo-router';
-import { Platform, Pressable } from 'react-native';
+import { Link, Redirect, Tabs } from 'expo-router';
+import { ActivityIndicator, Platform, Pressable, StyleSheet } from 'react-native';
 
 import Colors from '@/constants/Colors';
+import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import { useSession } from '@/providers/SessionProvider';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const { session, loading } = useSession();
+
+  if (loading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={Colors[colorScheme].tint} />
+        <Text>Loading your session…</Text>
+      </View>
+    );
+  }
+
+  if (!session) {
+    return <Redirect href="/sign-in" />;
+  }
 
   return (
     <Tabs
@@ -20,7 +36,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Tab One',
+          title: 'Venues',
           tabBarIcon: ({ color }) => (
             <SymbolView
               name={{
@@ -51,7 +67,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="two"
         options={{
-          title: 'Tab Two',
+          title: 'Account',
           tabBarIcon: ({ color }) => (
             <SymbolView
               name={{
@@ -68,3 +84,7 @@ export default function TabLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: { alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center' },
+});

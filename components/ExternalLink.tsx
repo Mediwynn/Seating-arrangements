@@ -8,7 +8,10 @@ export function ExternalLink(props: Omit<ComponentProps<typeof Link>, 'href'> & 
     <Link
       target="_blank"
       {...props}
-      href={props.href}
+      // External URLs are intentionally broader than Expo Router's internal
+      // typed-route union, so convert this already-validated external link at
+      // the boundary instead of weakening route typing across the app.
+      href={props.href as ComponentProps<typeof Link>['href']}
       onPress={(e) => {
         if (Platform.OS !== 'web') {
           // Prevent the default behavior of linking to the default browser on native.

@@ -1,8 +1,9 @@
 # Seating Arrangements
 
-Expo React Native application foundation using TypeScript and Expo Router.
-Phase 2 adds the local Supabase database schema, integrity migrations, and
-database test harness; application features remain outside this phase.
+Expo React Native seating-arrangement application using TypeScript and Expo
+Router. Phase 2 established the database schema and integrity protections;
+Phase 3 added owner-scoped security and protected database RPCs; Phase 4 now
+connects the mobile app to authentication and the first venue workflow.
 
 ## Requirements
 
@@ -53,12 +54,19 @@ Run the harness with `npm run test:database` only after the local Supabase
 stack has been started and the migrations have been applied. The tests create
 temporary data and clean it up; `.env.test` is ignored by Git.
 
-## Phase 2 boundary
+## Phase 3 security boundary
 
-Phase 2 contains the database schema, integrity migrations, local-only database
-test harness, and migration documentation. Application authentication flows,
-owner-scoped RLS policies, and application RPC authorization are intentionally
-reserved for Phase 3.
+Phase 3 adds the Auth-user bootstrap trigger, owner-scoped RLS read policies,
+protected `SECURITY DEFINER` RPCs, and database tests for ownership,
+idempotency, version conflicts, capacity limits, and function privileges.
+Direct client table writes remain unavailable.
+
+## Phase 4 application foundation
+
+The first application slice now includes a Supabase client with secure native
+session storage, an email sign-in/sign-up screen, protected navigation, a venue
+dashboard, and venue creation through the approved `create_venue` RPC. The
+layout editor and event workflows remain the next application slices.
 
 The scaffold includes Expo's MIT license file for its starter material. Confirm
 the intended project-wide license before distributing this application.

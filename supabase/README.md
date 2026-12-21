@@ -6,11 +6,10 @@ Run `supabase --help` to see what the CLI can do, or read the [local development
 
 [Supabase](https://supabase.com) is an open source Postgres development platform.
 
-## Phase 2 database schema
+## Phase 2 database schema and integrity
 
-Phase 2 establishes database structure and integrity only. It does not create
-application authentication workflows, protected RPCs, permissive RLS policies,
-or client write grants.
+Phase 2 establishes database structure and integrity. Phase 3 adds the secure
+client access boundary described below.
 
 ### Identity and ownership
 
@@ -20,10 +19,9 @@ or client write grants.
   Auth without deleting historical attribution.
 - Venues and events keep both an Auth owner and a pseudonymous identity. Auth
   deletion is restricted while owned venues or events exist.
-- The Auth bootstrap trigger that creates profile and identity together is
-  deferred to Phase 3, because it requires tightly controlled trigger/Security
-  Definer ownership. The database schema enforces the identity relationship,
-  uniqueness and foreign keys now.
+- Phase 3 provides an Auth bootstrap trigger owned by `postgres` that creates a
+  profile and pseudonymous identity together. The trigger uses a fixed search
+  path and has no client EXECUTE privilege.
 
 ### Venues and layouts
 
@@ -84,9 +82,10 @@ or client write grants.
 
 ### Security boundary
 
-RLS is enabled on every application table. No permissive RLS policies, table
-grants, SECURITY DEFINER application functions, or RPC execution grants exist
-in Phase 2. Direct client writes must remain unavailable until Phase 3.
+RLS is enabled on every application table. Authenticated clients have SELECT
+privilege but only see rows owned by their authenticated user. Direct client
+writes remain unavailable; writes go through the protected RPCs added in Phase
+3.
 
 ### Phase 2 corrective hardening
 
@@ -122,9 +121,25 @@ closure, requires occupancy versions to advance one step at a time, and keeps
 completed operation identity and outcomes immutable. The local test harness
 accepts only the PostgreSQL service configured in `config.jsonc` at port 54322.
 
-## Phase 3 handoff
+## Phase 3 security and RPC layer
 
-Phase 2 intentionally leaves owner-scoped RLS policies, authenticated RPCs,
-SECURITY DEFINER ownership, and application-level actor authorization for Phase
-3. The database tables and integrity triggers are in place, and direct client
-table privileges remain revoked until those policies and RPCs are reviewed.
+The migrations `20261218140000_phase3_auth_rls_rpc.sql` through
+`20261218140300_phase3_function_privilege_hardening.sql` provide:
+
+- Owner-scoped authenticated SELECT policies on all application tables.
+- No direct client INSERT, UPDATE, or DELETE privileges.
+- Auth-user bootstrap into `profiles` and `user_identities`.
+- Protected RPCs for venue creation, layout creation and publication, event
+  snapshot creation, seat occupancy, and numerical occupancy.
+- SECURITY DEFINER ownership, fixed search paths, explicit execute grants, and
+  actor-ownership checks.
+- Stored operation outcomes for idempotent replay and version conflict results.
+
+The database test harness verifies this boundary with two users and 46 tests.
+
+## Phase 4 application integration
+
+The Expo app now uses `lib/supabase.ts` and `providers/SessionProvider.tsx` for
+session management. `app/sign-in.tsx` provides email sign-in and sign-up, while
+the protected Venues and Account tabs provide the first client workflow. Venue
+creation calls the `create_venue` RPC rather than writing directly to tables.
