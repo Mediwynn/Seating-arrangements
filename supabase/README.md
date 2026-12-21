@@ -145,11 +145,14 @@ session management. `app/sign-in.tsx` provides email sign-in and sign-up, while
 the protected Venues and Account tabs provide the first client workflow. Venue
 creation calls the `create_venue` RPC rather than writing directly to tables.
 
-## Phase 5 layout management
+## Phase 5 layout management and Phase 6 event foundation
 
 The migration `20261218150000_phase5_layout_editor_rpc.sql` adds protected
 `create_layout_element` and `create_layout_seat` functions. Both require the
 authenticated user to own the layout, only allow changes to draft layouts, and
 preserve the existing hierarchy and tracking-mode constraints. The Expo app
 provides a venue layout screen for creating draft versions, adding root
-elements, and publishing a layout.
+elements, and publishing a layout. The same protected seat RPC now supports
+adding seats to individual-tracking elements. Published layouts can be passed
+to the existing `create_event_from_layout` RPC, and the Expo Events tab lists
+the resulting immutable event snapshots.

@@ -3,8 +3,8 @@
 Expo React Native seating-arrangement application using TypeScript and Expo
 Router. Phase 2 established the database schema and integrity protections;
 Phase 3 added owner-scoped security and protected database RPCs; Phase 4 added
-authentication and the first venue workflow; Phase 5 now adds layout
-management.
+authentication and the first venue workflow; Phase 5 added layout management;
+Phase 6 now adds seat placement and the first event workflow.
 
 ## Requirements
 
@@ -68,8 +68,10 @@ The first application slice now includes a Supabase client with secure native
 session storage, an email sign-in/sign-up screen, protected navigation, a venue
 dashboard, and venue creation through the approved `create_venue` RPC. The
 layout-management slice now adds draft layout creation, protected root-element
-creation, publication, and a basic layout editor screen. Canvas editing,
-seats, and event workflows remain later application slices.
+creation, publication, and a basic layout editor screen. The current slice adds
+protected seat placement, event creation from published layouts, and an Events
+tab. Canvas editing and live occupancy controls remain later application
+slices.
 
 The scaffold includes Expo's MIT license file for its starter material. Confirm
 the intended project-wide license before distributing this application.

@@ -81,6 +81,19 @@ export default function TabLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="events"
+        options={{
+          title: 'Events',
+          tabBarIcon: ({ color }) => (
+            <SymbolView
+              name={{ ios: 'info.circle', android: 'info', web: 'info' }}
+              tintColor={color}
+              size={28}
+            />
+          ),
+        }}
+      />
     </Tabs>
   );
 }
